@@ -35,7 +35,7 @@ from aitutor.utils.context import context_processor
 from aitutor.utils.agents import (AgentImageError, build_language_bases, find_photo,
                                   sync_photo, verify_image)
 from aitutor.utils.enrollment import COURSE_TYPE_TO_FLAG, tutor_languages
-from aitutor.utils.prompts import (BASE_MARKER, COMMON_MARKER, DESCRIPTION_START,
+from aitutor.utils.prompts import (BASE_MARKER, COMMON_MARKER, CONDUCT_MARKER, DESCRIPTION_START,
                                    PROMPT_MARKER, PromptTemplateError,
                                    extract_description, splice)
 
@@ -514,18 +514,37 @@ class PromptAssemblyTests(TestCase):
     """The prompt files splice into each other, so a bad marker silently
     produces a prompt that's missing a rulebook or has one twice."""
 
+    # The robotics team is coached with a lighter touch, so only the classroom
+    # bases carry the strict no-solutions rules.
+    CLASSROOM = {"java", "python", "html"}
+
     def setUp(self):
         self.dir = settings.BASE_DIR / "aitutor/agents"
 
+    def classroom_bases(self):
+        return {k: v for k, v in build_language_bases(self.dir).items() if k in self.CLASSROOM}
+
     def test_every_language_base_carries_the_shared_rules(self):
         bases = build_language_bases(self.dir)
-        self.assertEqual(set(bases), {"java", "python", "html"})
+        self.assertEqual(set(bases), self.CLASSROOM | {"ftc"})
         for language, base in bases.items():
             with self.subTest(language=language):
                 self.assertIn("Abuse Protocol", base)
-                self.assertIn("Holding the Line", base)
                 self.assertIn("abuse_description", base)
+                self.assertEqual(base.count("Abuse Protocol"), 1)
                 self.assertNotIn(COMMON_MARKER, base)  # fully spliced
+                self.assertNotIn(CONDUCT_MARKER, base)
+                if language in self.CLASSROOM:
+                    self.assertIn("Holding the Line", base)
+
+    def test_ftc_base_is_lax_but_keeps_conduct_rules(self):
+        ftc = build_language_bases(self.dir)["ftc"]
+        self.assertIn("23740", ftc)
+        self.assertIn("goBILDA", ftc)
+        self.assertIn("Android Studio", ftc)
+        self.assertNotIn("never provide full solutions", ftc.lower())
+        self.assertNotIn("Holding the Line", ftc)
+        self.assertIn("end_convo_for_abuse", ftc)
 
     def test_every_persona_file_assembles(self):
         bases = build_language_bases(self.dir)
@@ -571,7 +590,7 @@ class PromptAssemblyTests(TestCase):
     def test_no_prompt_treats_persistence_as_abuse(self):
         """A pushy student must not trip the flag — it costs a strike in chat and
         withheld credit on an assessment."""
-        bases = build_language_bases(self.dir)
+        bases = self.classroom_bases()
         prompts = dict(bases, assessment=(self.dir / "assessment" / "base.txt").read_text())
 
         retired_triggers = [
@@ -589,7 +608,7 @@ class PromptAssemblyTests(TestCase):
 
     def test_every_prompt_still_refuses_full_solutions(self):
         """Relaxing the abuse flag must not relax the actual refusal."""
-        bases = build_language_bases(self.dir)
+        bases = self.classroom_bases()
         for language, base in bases.items():
             with self.subTest(language=language):
                 lowered = base.lower()
@@ -943,6 +962,14 @@ class PerCourseFlagTests(TestCase):
         enable_tutor("APCSA")  # a course this student isn't in
         self.assertFalse(context_processor(self.request_for(student))["tutor_available"])
 
+    def test_team_course_gets_the_ftc_mentor(self):
+        student = make_student(course_types=("team",))
+        self.assertEqual(tutor_languages(student), ["ftc"])
+        self.assertTrue(context_processor(self.request_for(student))["tutor_available"])
+
+        enable_tutor()
+        self.assertEqual(tutor_languages(student), [])
+
     def test_unenrolled_student_never_sees_the_tutor(self):
         other = make_student(student_id=9, fname="Bob", course_types=())
         enable_tutor("CS2", "APCSA", "CS1")
@@ -957,6 +984,15 @@ class FlagEnforcementTests(TestCase):
         self.client.force_login(self.student.user)
         self.python_agent = make_agent(name="Toot", language="python")
         self.java_agent = make_agent(name="Yoda", language="java")
+
+    def test_team_student_sees_ftc_agents_in_the_picker(self):
+        member = make_student(student_id=7, fname="Grace", course_types=("team",))
+        ftc_agent = make_agent(name="Toot", language="ftc")
+        self.client.force_login(member.user)
+        agents = list(self.client.get(reverse("chat_home")).context["agents"])
+        self.assertEqual(agents, [ftc_agent])
+        self.assertEqual(self.client.post(reverse("chat_new"), {"agent_id": ftc_agent.id}).status_code, 200)
+        self.assertEqual(self.client.post(reverse("chat_new"), {"agent_id": self.python_agent.id}).status_code, 404)
 
     def test_picker_only_offers_enabled_languages(self):
         enable_tutor("CS2")

@@ -15,6 +15,7 @@ COURSE_TYPE_TO_LANGUAGE = {
     "APCSA": "java",
     "CS2": "python",
     "CS1": "html",
+    "team": "ftc",
 }
 
 # Per-course kill switches, flipped from the staff admin page. A course with its
@@ -23,12 +24,14 @@ COURSE_TYPE_TO_FLAG = {
     "APCSA": "tutor_available_apcsa",
     "CS2": "tutor_available_cs2",
     "CS1": "tutor_available_cs1",
+    "team": "tutor_available_team",
 }
 
 FLAG_LABELS = {
     "tutor_available_apcsa": "AI Tutor — AP CSA (Java)",
     "tutor_available_cs2": "AI Tutor — CS2 (Python)",
     "tutor_available_cs1": "AI Tutor — Web Dev (HTML/CSS)",
+    "tutor_available_team": "AI Tutor — Robotics Team (FTC)",
 }
 
 

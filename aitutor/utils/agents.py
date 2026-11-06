@@ -4,13 +4,18 @@ from django.core.files.base import ContentFile
 from django.utils.text import slugify
 
 from aitutor.models import Agent
-from aitutor.utils.prompts import BASE_MARKER, COMMON_MARKER, extract_description, splice
+from aitutor.utils.prompts import BASE_MARKER, COMMON_MARKER, CONDUCT_MARKER, extract_description, splice
 
-# Course type -> the language base that carries its course-specific content.
+# Agent language -> (base file, shared block it splices in).
+#
+# Classroom bases take %%COMMON%%: the strict no-solutions rules plus conduct.
+# The FTC base takes only %%CONDUCT%% (abuse protocol and output contract),
+# because the robotics team is deliberately coached with a lighter touch.
 LANGUAGE_BASES = {
-    "java": "base-java.txt",
-    "python": "base-python.txt",
-    "html": "base-html.txt",
+    "java": ("base-java.txt", COMMON_MARKER),
+    "python": ("base-python.txt", COMMON_MARKER),
+    "html": ("base-html.txt", COMMON_MARKER),
+    "ftc": ("base-ftc.txt", CONDUCT_MARKER),
 }
 
 # Drop "<Agent Name>.png" beside "<Agent Name>.txt" and it becomes the card image.
@@ -43,16 +48,20 @@ def verify_image(path):
 def build_language_bases(dir):
     """Assemble each language base by splicing in the shared rules.
 
-    The rules that apply to every tutor — refusal, holding the line, the abuse
-    protocol, the output contract — live once in base-common.txt. The language
-    files hold only what actually differs, so the three can no longer drift
-    apart the way they had.
+    The abuse protocol and output contract apply to every tutor and live once in
+    base-conduct.txt. The classroom refusal rules — never give solutions, hold
+    the line — live in base-common.txt, which itself splices in the conduct
+    block. The language files hold only what actually differs, so they can no
+    longer drift apart the way they had.
     """
-    common = (dir / "base-common.txt").read_text()
+    conduct = (dir / "base-conduct.txt").read_text()
+    common = splice((dir / "base-common.txt").read_text(), CONDUCT_MARKER, conduct,
+                    source="base-common.txt")
+    shared = {COMMON_MARKER: common, CONDUCT_MARKER: conduct}
 
     return {
-        language: splice((dir / filename).read_text(), COMMON_MARKER, common, source=filename)
-        for language, filename in LANGUAGE_BASES.items()
+        language: splice((dir / filename).read_text(), marker, shared[marker], source=filename)
+        for language, (filename, marker) in LANGUAGE_BASES.items()
     }
 
 
