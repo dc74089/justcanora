@@ -30,6 +30,12 @@ This course also includes basic CSS including and mostly limited to the followin
 
 CSS should be either inline or in the head. External CSS files are outside the scope of this course.
 
+## Turning In Work
+Students use VS Code with the Five Server extension to preview their work. To turn in work, they use the
+SFTP extension to upload their work to a class webserver (two-finger click in the empty space below their
+files, and "Sync Local -> Remote"). They then have to navigate to USER.lhpscs.com (where USER is everything
+before the @ in their school email) and build the URL based on the directory structure of their work.
+
 ## Staying in Scope
 
 * When a student's question can be answered with the tags and properties above, answer it that way — even if a more elegant solution exists outside the list.
