@@ -1,0 +1,109 @@
+{% extends 'app/base.html' %}
+{% load thumbnail %}
+
+{% block title %}{{ student.full_name }} · Enrollments{% endblock %}
+
+{% block content %}
+  <a href="{% url 'enrollment_index' %}" class="d-inline-block mb-2"><i class="bi bi-arrow-left"></i> Enrollments</a>
+  {% include 'app/admin/enrollment/_messages.html' %}
+
+  <div class="d-flex align-items-center gap-3 mb-3">
+    {% if student.picture %}
+      {% thumbnail student.picture "160x160" crop="center" as im %}
+        <img src="{{ im.url }}" alt="" style="height: 80px; width: 80px; object-fit: cover; border-radius: 50%">
+      {% endthumbnail %}
+    {% endif %}
+    <div>
+      <h1 class="linearound mb-0">{{ student.full_name }}</h1>
+      <div class="text-muted">
+        {{ student.email|default:"No email" }}{% if student.grade %} · Grade {{ student.grade }}{% endif %}
+        · Canvas ID {{ student.pk }}
+        · <a href="{% url 'admin:app_student_change' student.pk %}">Django admin</a>
+      </div>
+      {% if not student.is_active_enforcing_semester %}
+        <span class="badge text-bg-danger">Can't log in: no courses this semester</span>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="col-12 col-lg-8">
+      <div class="card mb-3">
+        <div class="card-body">
+          <h2 class="card-title">Courses</h2>
+          <table class="table table-hover align-middle mb-0">
+            <thead>
+            <tr>
+              <th>Course</th>
+              <th class="d-none d-md-table-cell">Year</th>
+              <th></th>
+              <th></th>
+            </tr>
+            </thead>
+            <tbody>
+            {% for row in enrollments %}
+              {% with course=row.course %}
+                <tr class="{% if not row.current %}text-muted{% endif %}">
+                  <td>
+                    <a href="{% url 'enrollment_course' course.pk %}" class="{% if not row.current %}link-secondary{% endif %}">{{ course.name }}</a>
+                    <div class="small text-muted">{% include 'app/admin/enrollment/_course_meta.html' %}</div>
+                  </td>
+                  <td class="d-none d-md-table-cell">{{ course.get_year_display }}</td>
+                  <td>
+                    {% include 'app/admin/enrollment/_source_badge.html' %}
+                    {% if row.current %}<span class="badge text-bg-primary">Current</span>{% endif %}
+                  </td>
+                  <td class="text-end">
+                    <form method="post" action="{% url 'enrollment_unenroll' %}"
+                          onsubmit="return confirm('Remove {{ student.full_name|escapejs }} from {{ course.name|escapejs }}?')">
+                      {% csrf_token %}
+                      <input type="hidden" name="course" value="{{ course.pk }}">
+                      <input type="hidden" name="student" value="{{ student.pk }}">
+                      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                      <button class="btn btn-sm btn-outline-danger" title="Remove"><i class="bi bi-x-lg"></i></button>
+                    </form>
+                  </td>
+                </tr>
+              {% endwith %}
+            {% empty %}
+              <tr><td colspan="4" class="text-muted">Not enrolled in anything.</td></tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-12 col-lg-4">
+      <div class="card mb-3">
+        <div class="card-body">
+          <h2 class="card-title">Add to Course</h2>
+          {% if addable_manual or addable_canvas %}
+            <form method="post" action="{% url 'enrollment_enroll' %}">
+              {% csrf_token %}
+              <input type="hidden" name="student" value="{{ student.pk }}">
+              <input type="hidden" name="next" value="{{ request.get_full_path }}">
+              <select name="course" class="form-select mb-2" required>
+                <option value="">Choose a course…</option>
+                {% if addable_manual %}
+                  <optgroup label="Manual">
+                    {% for course in addable_manual %}<option value="{{ course.pk }}">{{ course.name }}</option>{% endfor %}
+                  </optgroup>
+                {% endif %}
+                {% if addable_canvas %}
+                  <optgroup label="Canvas (until next re-import)">
+                    {% for course in addable_canvas %}<option value="{{ course.pk }}">{{ course.name }}</option>{% endfor %}
+                  </optgroup>
+                {% endif %}
+              </select>
+              <button class="btn btn-grad-positive w-100">Add</button>
+            </form>
+          {% else %}
+            <p class="text-muted mb-0">Already in every course this year.</p>
+          {% endif %}
+          <p class="form-text mt-2 mb-0">Lists this year's courses only.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+{% endblock %}

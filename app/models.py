@@ -7,6 +7,7 @@ from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import models
+from django.db.models import Q
 from django.utils import timezone
 
 
@@ -56,12 +57,13 @@ class Student(models.Model):
         first_letters = [a[0] for a in names]
         return "".join(first_letters)
 
+    def current_courses(self):
+        """Courses running right now: this year, and this semester or year-long."""
+        return self.courses.filter(Course.current_semester_q())
+
     def is_active(self, enforce_semester=False):
         if enforce_semester:
-            return (
-                    self.courses.filter(year=settings.CURRENT_ACADEMIC_YEAR, semester=settings.CURRENT_SEMESTER) |
-                    self.courses.filter(year=settings.CURRENT_ACADEMIC_YEAR, name__contains="YR")
-            ).exists()
+            return self.current_courses().exists()
         else:
             return self.courses.filter(year=settings.CURRENT_ACADEMIC_YEAR).exists()
 
@@ -69,17 +71,7 @@ class Student(models.Model):
         return self.is_active(enforce_semester=True)
 
     def all_courses_str(self):
-        q = self.courses.filter(
-            year=settings.CURRENT_ACADEMIC_YEAR,
-            semester=settings.CURRENT_SEMESTER
-        ) | self.courses.filter(
-            year=settings.CURRENT_ACADEMIC_YEAR,
-            name__contains="YR"
-        )
-
-        return "\n".join([
-            c.name for c in q
-        ])
+        return "\n".join(c.name for c in self.current_courses())
 
     def has_web_credential(self):
         try:
@@ -116,8 +108,13 @@ class Course(models.Model):
         ("26/27", "2026-27"),
     )
 
-    course_id = models.IntegerField(null=False, blank=False)
-    section_id = models.IntegerField(null=False, blank=False)
+    # Canvas ids. Empty for manual courses, which don't exist in Canvas.
+    course_id = models.IntegerField(null=True, blank=True)
+    section_id = models.IntegerField(null=True, blank=True)
+    # Manual courses (e.g. the FTC team) are built by hand on the enrollment
+    # page. The Canvas importer never touches them, so their rosters survive a
+    # re-import; Canvas courses have their rosters replaced on every import.
+    is_manual = models.BooleanField(default=False)
     period = models.IntegerField(null=True, blank=True)
     semester = models.IntegerField(null=True, blank=True)
     year = models.CharField(max_length=100, choices=academic_years, default="26/27")
@@ -125,6 +122,18 @@ class Course(models.Model):
     students = models.ManyToManyField("Student", related_name="courses")
     type = models.CharField(max_length=100, choices=course_types, default="other")
     playlist_id = models.CharField(max_length=100, null=True, blank=True)
+
+    @staticmethod
+    def current_semester_q(prefix=""):
+        """Filter for courses running now. A course with no semester runs all
+        year — Canvas year-long sections have "YR" in their name, and manual
+        courses usually have no semester at all."""
+        p = prefix
+        return Q(**{f"{p}year": settings.CURRENT_ACADEMIC_YEAR}) & (
+            Q(**{f"{p}semester": settings.CURRENT_SEMESTER})
+            | Q(**{f"{p}semester__isnull": True})
+            | Q(**{f"{p}name__contains": "YR"})
+        )
 
     def students_sorted(self):
         return self.students.all().exclude(grade__gt=12).order_by('fname')
@@ -141,6 +150,9 @@ class Course(models.Model):
         )
 
     def __str__(self):
+        if self.is_manual:
+            return f"{self.get_year_display()} {self.name}"
+
         if self.semester:
             return f"{self.get_year_display()} P{self.period} - {self.get_type_display()} (S{self.semester})"
 

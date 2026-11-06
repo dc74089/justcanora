@@ -16,6 +16,12 @@ def get_dev_courses():
 
 
 def import_course(dj_course: Course):
+    # Manual courses have no Canvas section to mirror; importing would wipe the
+    # hand-built roster (or worse, pull in a real section that happens to share
+    # the id).
+    if dj_course.is_manual or dj_course.course_id is None:
+        return
+
     canvas = get_canvas()
     course = canvas.get_course(dj_course.course_id)
     sec = course.get_section(dj_course.section_id, include=['students', 'enrollments'])
@@ -58,7 +64,7 @@ def import_course(dj_course: Course):
 
 
 def re_import_all_courses():
-    for c in Course.objects.all():
+    for c in Course.objects.filter(is_manual=False):
         try:
             import_course(c)
         except:

@@ -1,0 +1,68 @@
+{% extends 'app/base.html' %}
+
+{% block title %}Enrollments{% endblock %}
+
+{% block content %}
+  {% include 'app/admin/enrollment/_messages.html' %}
+
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h1 class="linearound mb-0">Enrollments</h1>
+    <form method="get" class="d-flex gap-2">
+      <select name="year" class="form-select" onchange="this.form.submit()">
+        {% for value, label in years %}
+          <option value="{{ value }}" {% if value == year %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </form>
+  </div>
+
+  <div class="row">
+    <div class="col-12 col-lg-8">
+      <div class="card mb-3">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <h2 class="card-title mb-0">Manual Courses</h2>
+            <a class="btn btn-grad-positive" href="{% url 'enrollment_course_new' %}">
+              <i class="bi bi-plus-lg"></i> New Course
+            </a>
+          </div>
+          <p class="text-muted small">Built by hand. Canvas imports never touch these.</p>
+          {% include 'app/admin/enrollment/_course_table.html' with courses=manual_courses empty="No manual courses this year." %}
+        </div>
+      </div>
+
+      <div class="card mb-3">
+        <div class="card-body">
+          <h2 class="card-title">Canvas Courses</h2>
+          <p class="text-muted small">Synced from Canvas. Roster edits last until the next re-import.</p>
+          {% include 'app/admin/enrollment/_course_table.html' with courses=canvas_courses empty="No Canvas courses imported for this year." %}
+        </div>
+      </div>
+    </div>
+
+    <div class="col-12 col-lg-4">
+      <div class="card mb-3">
+        <div class="card-body">
+          <h2 class="card-title">Find a Student</h2>
+          <form method="get" class="d-flex gap-2 mb-2">
+            <input type="hidden" name="year" value="{{ year }}">
+            <input class="form-control" name="q" value="{{ query }}" placeholder="Name, email, or Canvas ID" autofocus>
+            <button class="btn btn-grad"><i class="bi bi-search"></i></button>
+          </form>
+          {% if results is not None %}
+            <div class="list-group">
+              {% for student in results %}
+                <a class="list-group-item list-group-item-action" href="{% url 'enrollment_student' student.pk %}">
+                  {{ student.full_name }}
+                  <div class="small text-muted">{{ student.email|default:"" }}</div>
+                </a>
+              {% empty %}
+                <div class="list-group-item text-muted">No students match “{{ query }}”.</div>
+              {% endfor %}
+            </div>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+{% endblock %}

@@ -1,6 +1,6 @@
 from django.urls import path
 
-from .views import index, auth, misc, admin, music, speech, curriculum, webserver, jetbrains, dance
+from .views import index, auth, misc, admin, music, speech, curriculum, webserver, jetbrains, dance, enrollment
 
 urlpatterns = [
     path('', index.index, name='index'),
@@ -17,6 +17,14 @@ urlpatterns = [
     path('admin/help/', admin.help_admin, name='help_admin'),
     path('admin/help/json', admin.help_api, name='help_api'),
     path('admin/rosters/', admin.rosters, name='rosters'),
+    path('admin/enrollment/', enrollment.index, name='enrollment_index'),
+    path('admin/enrollment/course/new/', enrollment.course_new, name='enrollment_course_new'),
+    path('admin/enrollment/course/<int:pk>/', enrollment.course_detail, name='enrollment_course'),
+    path('admin/enrollment/course/<int:pk>/edit/', enrollment.course_edit, name='enrollment_course_edit'),
+    path('admin/enrollment/course/<int:pk>/delete/', enrollment.course_delete, name='enrollment_course_delete'),
+    path('admin/enrollment/student/<int:pk>/', enrollment.student_detail, name='enrollment_student'),
+    path('admin/enrollment/enroll/', enrollment.enroll, name='enrollment_enroll'),
+    path('admin/enrollment/unenroll/', enrollment.unenroll, name='enrollment_unenroll'),
     path('admin/music/queue/', music.music_queue, name='music_queue'),
     path('admin/music/approved/', music.all_approved_songs, name='music_approved'),
     path('admin/music/search/', music.search_table, name='spotify_search'),

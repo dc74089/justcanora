@@ -1,0 +1,126 @@
+{% extends 'app/base.html' %}
+{% load thumbnail %}
+
+{% block title %}{{ course.name }} · Enrollments{% endblock %}
+
+{% block style %}
+  <style>
+      img.propic { height: 36px; width: 36px; object-fit: cover; border-radius: 50%; }
+  </style>
+{% endblock %}
+
+{% block content %}
+  <a href="{% url 'enrollment_index' %}?year={{ course.year|urlencode }}" class="d-inline-block mb-2"><i class="bi bi-arrow-left"></i> Enrollments</a>
+  {% include 'app/admin/enrollment/_messages.html' %}
+
+  <h1 class="linearound mb-1">{{ course.name }}</h1>
+  <p class="text-muted">
+    {% include 'app/admin/enrollment/_source_badge.html' %}
+    {{ course.get_year_display }} · {% include 'app/admin/enrollment/_course_meta.html' %}
+  </p>
+
+  {% if not course.is_manual %}
+    <div class="alert alert-warning">
+      <i class="bi bi-cloud-arrow-down"></i>
+      This roster is synced from Canvas. Changes you make here will be <b>replaced</b> the next time courses are re-imported.
+    </div>
+  {% endif %}
+
+  <div class="row">
+    <div class="col-12 col-lg-7">
+      <div class="card mb-3">
+        <div class="card-body">
+          <h2 class="card-title">Roster <span class="text-muted h5">({{ roster|length }})</span></h2>
+          <table class="table table-hover align-middle mb-0">
+            <tbody>
+            {% for student in roster %}
+              <tr>
+                <td style="width: 44px">
+                  {% if student.picture %}
+                    {% thumbnail student.picture "72x72" crop="center" as im %}
+                      <img class="propic" src="{{ im.url }}" alt="">
+                    {% endthumbnail %}
+                  {% endif %}
+                </td>
+                <td>
+                  <a href="{% url 'enrollment_student' student.pk %}">{{ student.full_name }}</a>
+                  <div class="small text-muted">{{ student.email|default:"" }}</div>
+                </td>
+                <td class="text-end">
+                  <form method="post" action="{% url 'enrollment_unenroll' %}"
+                        onsubmit="return confirm('Remove {{ student.full_name|escapejs }} from this course?')">
+                    {% csrf_token %}
+                    <input type="hidden" name="course" value="{{ course.pk }}">
+                    <input type="hidden" name="student" value="{{ student.pk }}">
+                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                    <button class="btn btn-sm btn-outline-danger" title="Remove"><i class="bi bi-x-lg"></i></button>
+                  </form>
+                </td>
+              </tr>
+            {% empty %}
+              <tr><td class="text-muted">No students yet. Search on the right to add some.</td></tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-12 col-lg-5">
+      <div class="card mb-3">
+        <div class="card-body">
+          <h2 class="card-title">Add Students</h2>
+          <form method="get" class="d-flex gap-2 mb-2">
+            <input class="form-control" name="q" value="{{ query }}" placeholder="Name, email, or Canvas ID" {% if not roster %}autofocus{% endif %}>
+            <button class="btn btn-grad"><i class="bi bi-search"></i></button>
+          </form>
+
+          {% if results is not None %}
+            <form method="post" action="{% url 'enrollment_enroll' %}">
+              {% csrf_token %}
+              <input type="hidden" name="course" value="{{ course.pk }}">
+              <input type="hidden" name="next" value="{{ request.get_full_path }}">
+              <div class="list-group mb-2">
+                {% for student in results %}
+                  <label class="list-group-item d-flex gap-2 align-items-center">
+                    <input class="form-check-input mt-0" type="checkbox" name="student" value="{{ student.pk }}">
+                    <span>
+                      {{ student.full_name }}
+                      <span class="small text-muted d-block">{{ student.email|default:"" }}</span>
+                    </span>
+                  </label>
+                {% empty %}
+                  <div class="list-group-item text-muted">No students match “{{ query }}” who aren't already enrolled.</div>
+                {% endfor %}
+              </div>
+              {% if results %}
+                <button class="btn btn-grad-positive w-100">Add Selected</button>
+              {% endif %}
+            </form>
+          {% endif %}
+          <p class="form-text mt-2 mb-0">Only students already in the system show up here. To add someone new, create them
+            in the <a href="{% url 'admin:app_student_add' %}">Django admin</a> using their Canvas user ID.</p>
+        </div>
+      </div>
+
+      {% if form %}
+        <div class="card mb-3">
+          <div class="card-body">
+            <h2 class="card-title">Course Details</h2>
+            <form method="post" action="{% url 'enrollment_course_edit' course.pk %}">
+              {% csrf_token %}
+              {% include 'app/admin/enrollment/_form_fields.html' %}
+              <button class="btn btn-grad">Save</button>
+            </form>
+            <hr>
+            <form method="post" action="{% url 'enrollment_course_delete' course.pk %}"
+                  onsubmit="return confirm('Delete {{ course.name|escapejs }}? Its {{ roster|length }} enrollment(s) will be removed. Students themselves are kept.')">
+              {% csrf_token %}
+              <button class="btn btn-outline-danger w-100"><i class="bi bi-trash"></i> Delete Course</button>
+            </form>
+          </div>
+        </div>
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}

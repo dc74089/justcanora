@@ -1,0 +1,23 @@
+{% extends 'app/base.html' %}
+
+{% block title %}New Course{% endblock %}
+
+{% block content %}
+  <a href="{% url 'enrollment_index' %}" class="d-inline-block mb-2"><i class="bi bi-arrow-left"></i> Enrollments</a>
+  <div class="row">
+    <div class="col-12 col-md-8 col-lg-6">
+      <div class="card">
+        <div class="card-body">
+          <h1 class="card-title h2">New Manual Course</h1>
+          <p class="text-muted small">For groups that don't exist in Canvas, like the robotics team.
+            You'll add students on the next page.</p>
+          <form method="post">
+            {% csrf_token %}
+            {% include 'app/admin/enrollment/_form_fields.html' %}
+            <button class="btn btn-grad-positive">Create Course</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+{% endblock %}
