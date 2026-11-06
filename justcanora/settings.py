@@ -185,6 +185,8 @@ CRONJOBS = [
     ('30 23 * * *', 'app.tasks.cleanup.cleanup_null'),
     ('45 23 * * *', 'app.tasks.cleanup.cleanup_playlists'),
     ('0 0 * * 0', 'app.tasks.cleanup.clear_tokens'),
+    # Backstop for background judgements lost to worker restarts: applies last night's batch, submits a new one.
+    ('0 2 * * *', 'django.core.management.call_command', ['judge_songs'], {'no_wait': True}),
 ]
 
 MARKDOWNIFY = {
