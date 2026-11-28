@@ -32,7 +32,8 @@
           <h2 class="card-title">Important Information</h2>
 
           <p>You're publishing to the real internet. Everything you publish will be visible to LHPS students, employees,
-            and anyone else who knows the (very insecure) password to access the site. </p>
+            and anyone else who knows the (very insecure) password to access the site.{% if shark_projects %}
+            Your Shark Tank site doesn't even have that password: anyone in the world can see it.{% endif %}</p>
           <ul>
             <li>You should not publish anything you wouldn't show to a parent, a teacher, an administrator, or any
               student in your grade.
@@ -52,6 +53,42 @@
       </div>
     </div>
     <div class="col-12 col-lg-6 offset-lg-3 hide-until-ack">
+      <div class="card mb-4">
+        <div class="card-body">
+          <h2 class="card-title">Your Webserver Logins</h2>
+          <p>Each website has <b>its own login</b>. A login only works for its own site, so keep each one in its own
+            VS Code folder.</p>
+          <table class="table align-middle mb-0">
+            <thead>
+            <tr>
+              <th>Site</th>
+              <th>Address</th>
+              <th>VS Code Folder</th>
+              <th>Who Can See It</th>
+            </tr>
+            </thead>
+            <tbody>
+            {% if creds %}
+              <tr>
+                <td>{% include 'app/webserver/_site_badge.html' with personal=True %}</td>
+                <td>{% if creds.url %}<a href="{{ creds.url }}" target="_blank">{{ creds.subdomain }}</a>{% endif %}</td>
+                <td><code>CS1</code></td>
+                <td>LHPS, with the class password</td>
+              </tr>
+            {% endif %}
+            {% for project in shark_projects %}
+              <tr>
+                <td>{% include 'app/webserver/_site_badge.html' %}</td>
+                <td>{% if project.url %}<a href="{{ project.url }}" target="_blank">{{ project.domain }}</a>{% else %}<span class="text-muted">Not set up yet</span>{% endif %}</td>
+                <td><code>SharkTank</code></td>
+                <td>Everyone on the internet</td>
+              </tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       <div class="card mb-4">
         <div class="card-body">
           <h3 class="card-title">Step 1</h3>
@@ -81,71 +118,91 @@ touch ~/Documents/CS1/.vscode/sftp.json
           </div>
         </div>
       </div>
-      <div class="card mb-4">
-        <div class="card-body">
-          <h3 class="card-title">Step 3</h3>
-          <ol>
-            <li>Open your CS1 folder in VS Code (if it's not open already)</li>
-            <li>Inside the <code>.vscode</code> folder, you should see a file called <code>sftp.json</code>. Open it.
-            </li>
-            <li>Delete any text that's currently inside the <code>sftp.json</code> file.</li>
-            <li>
-              Paste the following code inside the <code>sftp.json</code> file.
-              <br/>
-              <b>This code is SPECIFIC TO YOU, don't share it with ANYONE.</b>
-            </li>
 
-            <pre><code>{% include 'app/webserver/_sftp_json.html' with name="CS 1 Server" host=sftp_host port=sftp_port username=creds.username remote_path=creds.remote_path password=creds.password %}</code></pre>
-            
-            <li>Quit (&#8984;Q) and reopen VS Code</li>
-          </ol>
+      {% if creds %}
+        <div class="card mb-4 border-primary border-2">
+          <div class="card-body">
+            {% include 'app/webserver/_site_badge.html' with personal=True %}
+            <h3 class="card-title mt-2">Step 3: Connect Your Personal Site</h3>
+            {% if creds.has_login %}
+              <ol>
+                <li>Open your <code>CS1</code> folder in VS Code (if it's not open already)</li>
+                <li>Inside the <code>.vscode</code> folder, you should see a file called <code>sftp.json</code>. Open it.
+                </li>
+                <li>Delete any text that's currently inside the <code>sftp.json</code> file.</li>
+                <li>
+                  Paste the following code inside the <code>sftp.json</code> file.
+                  <br/>
+                  <b>This is YOUR personal login. Don't share it with ANYONE, not even your Shark Tank group.</b>
+                </li>
+
+                <pre><code>{% include 'app/webserver/_sftp_json.html' with name="CS 1 Server" host=sftp_host port=sftp_port username=creds.username remote_path=creds.remote_path password=creds.password %}</code></pre>
+
+                <li>Quit (&#8984;Q) and reopen VS Code</li>
+              </ol>
+              <p class="mb-1">To view your personal site:</p>
+              <ol>
+                <li>Visit <a href="{{ creds.url }}" target="_blank">{{ creds.url }}</a></li>
+                <li>If it asks you to log in, use the username <code>{{ basic_auth_user }}</code> and the password
+                  <code>{{ basic_auth_password }}</code> (make sure both are all lowercase)
+                </li>
+              </ol>
+            {% else %}
+              <p class="mb-0">Your personal login isn't ready yet. Ask Tr. Canora.</p>
+            {% endif %}
+          </div>
         </div>
-      </div>
+      {% endif %}
+
+      {% for project in shark_projects %}
+        <div class="card mb-4 border-success border-2">
+          <div class="card-body">
+            {% include 'app/webserver/_site_badge.html' %}
+            <h3 class="card-title mt-2">{% if creds %}Step 4{% else %}Step 3{% endif %}: Connect Your Shark Tank Site</h3>
+            {% if project.has_login %}
+              <p>Your group project has its own website and its own login, separate from {% if creds %}your personal
+                site{% else %}anything else{% endif %}. It is <b>public</b>: there's no <code>{{ basic_auth_user }}</code>
+                password in front of it, so anyone on the internet can see it.</p>
+              <ol>
+                <li>In Finder, make a new folder in Documents called <code>SharkTank</code>.
+                  {% if creds %}Don't put it inside your <code>CS1</code> folder.{% endif %}</li>
+                <li>In VS Code, open the <code>SharkTank</code> folder (File &rarr; Open Folder...)</li>
+                <li>Make a folder inside it called <code>.vscode</code>, and a file inside that called <code>sftp.json</code></li>
+                <li>
+                  Paste the following code inside <i>that</i> <code>sftp.json</code> file.
+                  <br/>
+                  <b>This is your GROUP's login. Only share it with your group.</b>
+                </li>
+
+                <pre><code>{% include 'app/webserver/_sftp_json.html' with name=project.domain host=sftp_host port=sftp_port username=project.username remote_path=project.remote_path password=project.password %}</code></pre>
+
+                <li>Quit (&#8984;Q) and reopen VS Code</li>
+              </ol>
+              <p class="mb-1">To view your group's site, visit <a href="{{ project.url }}" target="_blank">{{ project.url }}</a>.
+                No password needed.</p>
+              <p class="mb-0 small text-muted">Your group:
+                {% for m in project.members.all %}{{ m.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+            {% else %}
+              <p class="mb-0">Your group's site isn't set up yet. Tr. Canora will let you know when it's ready.</p>
+            {% endif %}
+          </div>
+        </div>
+      {% endfor %}
+
       <div class="card mb-4">
         <div class="card-body">
           <h3 class="card-title">Publishing</h3>
           <p>Whenever you need to upload or update files on the webserver:</p>
 
           <ol>
-            <li>In VS Code, right click on empty space underneath your files (in the explore tab)</li>
+            <li>In VS Code, open the folder for the site you want to update{% if creds and shark_projects %}
+              (<code>CS1</code> for your personal site, <code>SharkTank</code> for your group's){% endif %}</li>
+            <li>Right click on empty space underneath your files (in the explore tab)</li>
             <li>Click "Sync Local -> Remote"</li>
             <img src="{% static 'app/ftp_sync.png' %}" class="w-100 pe-4 pt-3"/>
           </ol>
         </div>
       </div>
-      <div class="card mb-4">
-        <div class="card-body">
-          <h3 class="card-title">Viewing</h3>
-          <p>To access your site:</p>
-
-          <ol>
-            <li>Visit <a href="{{ creds.url }}" target="_blank">{{ creds.url }}</a>
-            </li>
-            <li>If it asks you to log in, use the username <code>{{ basic_auth_user }}</code> and the password
-              <code>{{ basic_auth_password }}</code> (make sure both are all lowercase)
-            </li>
-          </ol>
-        </div>
-      </div>
-
-      {% if shark_projects %}
-        <div class="card mb-4">
-          <div class="card-body">
-            <h2 class="card-title">Shark Tank Project{{ shark_projects|length|pluralize }}</h2>
-            <p>Your group project has its own website. Unlike your personal site, it is
-              <b>public</b> &mdash; there is no <code>{{ basic_auth_user }}</code> login in front of it, so
-              anyone can view it. Set up a second folder in VS Code with the <code>sftp.json</code> below.</p>
-
-            {% for project in shark_projects %}
-              <hr/>
-              <h4>Group {{ project.label }} &mdash;
-                <a href="{{ project.url }}" target="_blank">{{ project.domain }}</a></h4>
-              <p><b>This code is SPECIFIC TO YOUR GROUP, don't share it outside your group.</b></p>
-              <pre><code>{% include 'app/webserver/_sftp_json.html' with name=project.domain host=sftp_host port=sftp_port username=project.username remote_path=project.remote_path password=project.password %}</code></pre>
-            {% endfor %}
-          </div>
-        </div>
-      {% endif %}
     </div>
   </div>
 {% endblock %}

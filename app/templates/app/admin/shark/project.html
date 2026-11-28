@@ -1,0 +1,112 @@
+{% extends 'app/base.html' %}
+{% load thumbnail %}
+
+{% block title %}{{ project.label }} · Shark Tank{% endblock %}
+
+{% block style %}
+  <style>
+      img.propic { height: 36px; width: 36px; object-fit: cover; border-radius: 50%; }
+  </style>
+{% endblock %}
+
+{% block content %}
+  <a href="{% url 'shark_index' %}?year={{ project.year|urlencode }}&semester={{ project.semester|default:'' }}" class="d-inline-block mb-2"><i class="bi bi-arrow-left"></i> Shark Tank Projects</a>
+  {% include 'app/admin/enrollment/_messages.html' %}
+
+  <h1 class="linearound mb-1">{{ project.label }}{% if project.label != project.name %} <span class="text-muted h3">{{ project.name }}</span>{% endif %}</h1>
+  <p class="text-muted">
+    {% include 'app/admin/shark/_status_badges.html' %}
+    {{ project.get_year_display }}{% if project.semester %} · S{{ project.semester }}{% endif %}
+    {% if project.url %} · <a href="{{ project.url }}" target="_blank">{{ project.domain }}</a>{% endif %}
+  </p>
+
+  {% if missing %}
+    <div class="alert alert-warning">
+      <i class="bi bi-exclamation-triangle"></i>
+      Not ready to provision: still needs {{ missing|join:" and " }}.
+    </div>
+  {% endif %}
+
+  <div class="row">
+    <div class="col-12 col-lg-7">
+      <div class="card mb-3">
+        <div class="card-body">
+          <h2 class="card-title">Members <span class="text-muted h5">({{ members|length }})</span></h2>
+          <p class="text-muted small">Members see this project's login on their HTML Publishing Instructions page.</p>
+          <table class="table table-hover align-middle mb-0">
+            <tbody>
+            {% for student in members %}
+              <tr>
+                <td style="width: 44px">
+                  {% if student.picture %}
+                    {% thumbnail student.picture "72x72" crop="center" as im %}
+                      <img class="propic" src="{{ im.url }}" alt="">
+                    {% endthumbnail %}
+                  {% endif %}
+                </td>
+                <td>
+                  <a href="{% url 'enrollment_student' student.pk %}">{{ student.full_name }}</a>
+                  <div class="small text-muted">{{ student.email|default:"" }}</div>
+                </td>
+                <td class="text-end">
+                  <form method="post" action="{% url 'shark_remove_member' project.pk %}"
+                        onsubmit="return confirm('Remove {{ student.full_name|escapejs }} from {{ project.label|escapejs }}?')">
+                    {% csrf_token %}
+                    <input type="hidden" name="student" value="{{ student.pk }}">
+                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                    <button class="btn btn-sm btn-outline-danger" title="Remove"><i class="bi bi-x-lg"></i></button>
+                  </form>
+                </td>
+              </tr>
+            {% empty %}
+              <tr><td class="text-muted">No members yet. Pick some on the right.</td></tr>
+            {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card mb-3">
+        <div class="card-body">
+          <h2 class="card-title">Project Details</h2>
+          <form method="post" action="{% url 'shark_project_edit' project.pk %}">
+            {% csrf_token %}
+            {% include 'app/admin/enrollment/_form_fields.html' %}
+            <button class="btn btn-grad">Save</button>
+          </form>
+          <hr>
+          <form method="post" action="{% url 'shark_project_delete' project.pk %}"
+                onsubmit="return confirm('Delete {{ project.label|escapejs }}?{% if project.provisioned_at %} This does NOT remove the account or site from the webserver.{% endif %}')">
+            {% csrf_token %}
+            <button class="btn btn-outline-danger w-100"><i class="bi bi-trash"></i> Delete Project</button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-12 col-lg-5">
+      {% if project.period is not None %}
+        <div class="card mb-3">
+          <div class="card-body">
+            <h2 class="card-title">Period {{ project.period }} Students</h2>
+            <p class="text-muted small">From this term's CS1 roster. Students already in another group are marked and listed last.</p>
+            {% include 'app/admin/shark/_picker.html' with rows=classmates empty="Everyone in this period's CS1 section is already a member." %}
+          </div>
+        </div>
+      {% endif %}
+
+      <div class="card mb-3">
+        <div class="card-body">
+          <h2 class="card-title">Search All Students</h2>
+          <form method="get" class="d-flex gap-2 mb-2">
+            <input class="form-control" name="q" value="{{ query }}" placeholder="Name, email, or Canvas ID">
+            <button class="btn btn-grad"><i class="bi bi-search"></i></button>
+          </form>
+          {% if results is not None %}
+            {% include 'app/admin/shark/_picker.html' with rows=results empty="No students match that who aren't already members." %}
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+{% endblock %}

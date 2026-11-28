@@ -13,7 +13,8 @@ from django.urls import reverse
 
 from aitutor.utils.enrollment import tutor_languages
 from app.canvas import users as canvas_users
-from app.models import Course, FeatureFlag, Student
+from app.cardproviders.links import links as links_card
+from app.models import Course, FeatureFlag, SharkProject, Student, WebserverCredential
 
 YEAR = "26/27"
 
@@ -211,3 +212,155 @@ class EnrollmentViewTests(TestCase):
         # Only this year's courses they aren't already in are offered.
         self.assertEqual(resp.context["addable_manual"], [])
         self.assertEqual(resp.context["addable_canvas"], [self.cs1])
+
+
+@override_settings(CURRENT_ACADEMIC_YEAR=YEAR, CURRENT_SEMESTER=1)
+class SharkProjectViewTests(TestCase):
+    def setUp(self):
+        self.staff = User.objects.create_user("teach", password="pw", is_staff=True)
+        self.client.force_login(self.staff)
+        self.ada = student(1, "Ada", "Lovelace")
+        self.grace = student(2, "Grace", "Hopper")
+        self.alan = student(3, "Alan", "Turing")
+        self.cs1 = canvas_course(period=2)
+        self.cs1.students.add(self.ada, self.grace)
+
+    def bulk(self, **kw):
+        data = dict(year=YEAR, semester=1, periods="2, 4", groups=3)
+        data.update(kw)
+        return self.client.post(reverse("shark_bulk_create"), data)
+
+    def test_requires_staff(self):
+        project = SharkProject.objects.create(name="x", year=YEAR, semester=1, period=2, group_number=1)
+        self.client.logout()
+        User.objects.create_user("kid", password="pw")
+        self.client.login(username="kid", password="pw")
+        for url in (reverse("shark_index"), reverse("shark_project", args=[project.pk])):
+            self.assertEqual(self.client.get(url).status_code, 302, url)
+
+        self.bulk()
+        self.client.post(reverse("shark_add_members", args=[project.pk]), {"student": self.ada.pk})
+        self.assertEqual(SharkProject.objects.count(), 1)
+        self.assertFalse(project.members.exists())
+
+    def test_bulk_create_makes_logins_and_skips_existing(self):
+        SharkProject.objects.create(name="Mine", year=YEAR, semester=1, period=2, group_number=1)
+        self.bulk()
+        projects = SharkProject.objects.filter(year=YEAR, semester=1)
+        self.assertEqual(projects.count(), 6)
+        self.assertEqual(projects.get(period=2, group_number=1).name, "Mine")  # untouched
+        p = projects.get(period=4, group_number=3)
+        self.assertEqual(p.username, "shark2627s1p4g3")
+        self.assertEqual(len(p.password), 20)
+        self.assertIsNone(p.domain)
+
+        resp = self.client.get(reverse("shark_index"))
+        self.assertEqual(len(resp.context["projects"]), 6)
+        self.assertContains(resp, "Mine")
+
+    def test_bulk_create_reuses_numbers_across_terms(self):
+        SharkProject.objects.create(name="old", year="25/26", semester=2, period=2, group_number=1,
+                                    username="shark2526s2p2g1")
+        self.bulk(periods="2", groups=1)
+        self.assertEqual(SharkProject.objects.get(year=YEAR, semester=1).username, "shark2627s1p2g1")
+
+    def test_bulk_create_leaves_colliding_login_blank(self):
+        # Someone hand-named an unrelated account with the generated login.
+        SharkProject.objects.create(name="odd", year="25/26", semester=2, period=9, group_number=9,
+                                    username="shark2627s1p2g1")
+        resp = self.bulk(periods="2", groups=1)
+        new = SharkProject.objects.get(year=YEAR, semester=1)
+        self.assertIsNone(new.username)
+        self.assertTrue(new.password)
+        self.assertIn("taken", " ".join(str(m) for m in resp.wsgi_request._messages))
+
+    def test_bulk_create_rejects_bad_periods(self):
+        self.bulk(periods="two")
+        self.assertFalse(SharkProject.objects.exists())
+
+    def test_picker_lists_period_roster_and_flags_other_groups(self):
+        p1 = SharkProject.objects.create(name="a", year=YEAR, semester=1, period=2, group_number=1)
+        p2 = SharkProject.objects.create(name="b", year=YEAR, semester=1, period=2, group_number=2)
+        p2.members.add(self.ada)
+
+        resp = self.client.get(reverse("shark_project", args=[p1.pk]))
+        rows = resp.context["classmates"]
+        # Unassigned first; Alan isn't in period 2's CS1 section.
+        self.assertEqual([r["student"] for r in rows], [self.grace, self.ada])
+        self.assertEqual(rows[1]["other_projects"], [p2])
+
+        resp = self.client.get(reverse("shark_project", args=[p1.pk]), {"q": "turing"})
+        self.assertEqual([r["student"] for r in resp.context["results"]], [self.alan])
+
+    def test_add_and_remove_members(self):
+        p = SharkProject.objects.create(name="a", year=YEAR, semester=1, period=2, group_number=1)
+        self.client.post(reverse("shark_add_members", args=[p.pk]), {"student": [self.ada.pk, self.grace.pk]})
+        self.assertEqual(set(p.members.all()), {self.ada, self.grace})
+        self.client.post(reverse("shark_remove_member", args=[p.pk]), {"student": self.ada.pk})
+        self.assertEqual(list(p.members.all()), [self.grace])
+
+    def test_edit_normalizes_domain_and_fills_blanks(self):
+        p = SharkProject.objects.create(name="a", year=YEAR, semester=1, period=2, group_number=1)
+        self.client.post(reverse("shark_project_edit", args=[p.pk]), {
+            "name": "Cool Co", "domain": "HTTPS://CoolCo.com/", "username": "", "password": "",
+            "year": YEAR, "semester": 1, "period": 2, "group_number": 1,
+        })
+        p.refresh_from_db()
+        self.assertEqual((p.name, p.domain, p.username), ("Cool Co", "coolco.com", "shark2627s1p2g1"))
+        self.assertEqual(len(p.password), 20)
+
+    def test_edit_rejects_login_used_by_personal_account(self):
+        WebserverCredential.objects.create(student=self.ada, username="ada1", password="x")
+        p = SharkProject.objects.create(name="a", year=YEAR, semester=1, period=2, group_number=1,
+                                        username="shark21", password="pw")
+        self.client.post(reverse("shark_project_edit", args=[p.pk]), {
+            "name": "a", "domain": "", "username": "ada1", "password": "pw",
+            "year": YEAR, "semester": 1, "period": 2, "group_number": 1,
+        })
+        p.refresh_from_db()
+        self.assertEqual(p.username, "shark21")
+
+    def test_delete(self):
+        p = SharkProject.objects.create(name="a", year=YEAR, semester=1, period=2, group_number=1)
+        self.client.post(reverse("shark_project_delete", args=[p.pk]))
+        self.assertFalse(SharkProject.objects.exists())
+
+
+@override_settings(CURRENT_ACADEMIC_YEAR=YEAR, CURRENT_SEMESTER=1)
+class StudentWebserverPageTests(TestCase):
+    """Students see their personal login and their group's, labelled apart."""
+
+    def setUp(self):
+        self.user = User.objects.create_user("ada", password="pw")
+        self.ada = student(1, "Ada", "Lovelace", user=self.user)
+        canvas_course().students.add(self.ada)
+        self.client.force_login(self.user)
+        self.project = SharkProject.objects.create(
+            name="a", year=YEAR, semester=1, period=2, group_number=4,
+            domain="coolco.com", username="shark24", password="grouppw")
+        self.project.members.add(self.ada)
+
+    def test_shows_both_logins_separately(self):
+        WebserverCredential.objects.create(student=self.ada, username="ada1", password="mypw")
+        resp = self.client.get(reverse("webserver_guide"))
+        self.assertContains(resp, "My Personal Site")
+        self.assertContains(resp, "Shark Tank Group 2-4")
+        self.assertContains(resp, '"username": "ada1"')
+        self.assertContains(resp, '"username": "shark24"')
+        self.assertContains(resp, '"remotePath": "/home/shark24/web/coolco.com/public_html"')
+
+    def test_shark_only_student(self):
+        resp = self.client.get(reverse("webserver_guide"))
+        self.assertNotContains(resp, "My Personal Site")
+        self.assertContains(resp, '"username": "shark24"')
+
+        FeatureFlag.objects.create(id="card_links", enabled=True)
+        request = resp.wsgi_request
+        self.assertIn(reverse("webserver_guide"), links_card(request))
+
+    def test_unfinished_group_has_no_broken_sftp_json(self):
+        self.project.domain = None
+        self.project.save()
+        resp = self.client.get(reverse("webserver_guide"))
+        self.assertContains(resp, "isn't set up yet")
+        self.assertNotContains(resp, '"username": "shark24"')

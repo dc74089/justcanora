@@ -108,11 +108,28 @@ def provision_personal(cred: WebserverCredential, client=None, install_ssl=True)
     return cred
 
 
-def _prepare_shark(project: SharkProject, persist=True):
+def shark_username(year, semester, period, group_number):
+    """Group login, unique per term so a period/group number can be reused
+    every semester, e.g. 26/27 S1 period 2 group 1 -> shark2627s1p2g1.
+    Year-long projects (no semester) drop the s<n> part."""
+    term = year.replace("/", "") + (f"s{semester}" if semester else "")
+    return f"shark{term}p{period}g{group_number}"
+
+
+def username_taken(username, exclude_project=None):
+    """Whether a Hestia login is already claimed by a personal or shark account.
+    Logins are global on the box, so a clash means two groups share a site."""
+    projects = SharkProject.objects.filter(username=username)
+    if exclude_project is not None and exclude_project.pk:
+        projects = projects.exclude(pk=exclude_project.pk)
+    return projects.exists() or WebserverCredential.objects.filter(username=username).exists()
+
+
+def prepare_shark(project: SharkProject, persist=True):
     """Ensure a shark project has a group login + password before provisioning."""
     dirty = []
-    if not project.username:
-        project.username = f"shark{project.period}{project.group_number}"
+    if not project.username and project.period is not None and project.group_number is not None:
+        project.username = shark_username(project.year, project.semester, project.period, project.group_number)
         dirty.append("username")
     if not project.password:
         project.password = SharkProject.gen_password()
@@ -130,7 +147,9 @@ def provision_shark(project: SharkProject, client=None):
         raise ValueError(f"{project} has no domain set")
 
     client = client or HestiaClient()
-    _prepare_shark(project, persist=not client.dry_run)
+    prepare_shark(project, persist=not client.dry_run)
+    if not project.username:
+        raise ValueError(f"{project} has no username and no period/group to derive one")
 
     # Groups have no single student, so synthesize the account contact fields.
     email = f"{project.username}@{settings.HESTIA_BASE_DOMAIN}"

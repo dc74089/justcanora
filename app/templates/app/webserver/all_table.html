@@ -45,7 +45,10 @@
     </table>
   </details>
 
-  <h2 class="mt-4">Shark Tank Projects</h2>
+  <div class="d-flex justify-content-between align-items-center mt-4 mb-2">
+    <h2 class="mb-0">Shark Tank Projects</h2>
+    <a class="btn btn-grad" href="{% url 'shark_index' %}"><i class="bi bi-pencil"></i> Manage Projects</a>
+  </div>
   <table class="table table-hover table-striped">
     <thead>
     <tr>
@@ -61,7 +64,7 @@
     <tbody>
     {% for project in shark_projects %}
       <tr>
-        <td>{{ project.label }}</td>
+        <td><a href="{% url 'shark_project' project.pk %}">{{ project.label }}</a></td>
         <td><a href="{{ project.url }}" target="_blank">{{ project.domain }}</a></td>
         <td>{% for m in project.members.all %}{{ m.full_name }}{% if not forloop.last %}, {% endif %}{% endfor %}</td>
         <td>

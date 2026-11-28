@@ -24,7 +24,7 @@ def instructions(request):
 
     ctx = {
         "creds": creds,
-        "shark_projects": student.shark_projects.all(),
+        "shark_projects": student.shark_projects.order_by("-year", "-semester"),
         **_connection_context(),
     }
     return render(request, "app/webserver/instructions.html", ctx)

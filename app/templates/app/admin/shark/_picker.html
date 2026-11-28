@@ -1,0 +1,26 @@
+{% comment %}Checkbox list of students to add. `rows` are {student, other_projects}.{% endcomment %}
+<form method="post" action="{% url 'shark_add_members' project.pk %}">
+  {% csrf_token %}
+  <input type="hidden" name="next" value="{{ request.get_full_path }}">
+  <div class="list-group mb-2">
+    {% for row in rows %}
+      {% with student=row.student %}
+        <label class="list-group-item d-flex gap-2 align-items-center">
+          <input class="form-check-input mt-0" type="checkbox" name="student" value="{{ student.pk }}">
+          <span class="flex-grow-1 {% if row.other_projects %}text-muted{% endif %}">
+            {{ student.full_name }}
+            <span class="small text-muted d-block">{{ student.email|default:"" }}</span>
+          </span>
+          {% for other in row.other_projects %}
+            <span class="badge text-bg-warning" title="Already in {{ other.label }}">in {{ other.label }}</span>
+          {% endfor %}
+        </label>
+      {% endwith %}
+    {% empty %}
+      <div class="list-group-item text-muted">{{ empty }}</div>
+    {% endfor %}
+  </div>
+  {% if rows %}
+    <button class="btn btn-grad-positive w-100">Add Selected</button>
+  {% endif %}
+</form>

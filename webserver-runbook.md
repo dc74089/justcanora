@@ -172,15 +172,21 @@ Set these in the app's environment (Docker env / secrets).
 
 ## Shark-tank projects
 
-Shark projects are defined in the **Django admin**, then provisioned.
+Shark projects are managed on the staff page **Admin → Shark Tank Projects**
+(`/admin/shark/`), then provisioned. **Bulk Create** there makes groups 1–N
+for each period with logins and passwords filled in; open a project to set
+its domain and pick members from that period's CS1 roster.
 
-1. In admin → **Shark projects** → add one per group:
+1. For each group (bulk-created or one at a time):
    - `name`, `domain` (the real registered domain), `period`, `group_number`
      (identity is `period-group`, e.g. `1-4`), `year`/`semester`.
    - Add the student **members** (they'll see the shared creds on their
      instructions page).
    - Leave `username`/`password` blank — provisioning fills them
-     (`shark<period><group>`, e.g. `shark14`, + a generated password).
+     (`shark<year>s<semester>p<period>g<group>`, e.g. `shark2627s1p2g1` for
+     26/27 S1 period 2 group 1, + a generated password). The term is in the
+     name so group numbers can be reused every semester. Projects created
+     before this convention keep their old `shark<period><group>` logins.
 2. **Point each domain's DNS at the VPS** (registrar) — required before SSL.
 3. Preview + create the accounts and domains (no SSL yet):
    ```bash

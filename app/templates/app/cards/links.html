@@ -11,15 +11,17 @@
           <a class="btn btn-grad-positive mx-5" style="flex-basis: 100%;" href="{% url 'slides_index' %}">View Slides</a>
         {% endif %}
 
-        {% if creds %}
+        {% if creds or shark_projects %}
           <a class="btn btn-grad mx-2" href="{% url 'webserver_guide' %}">View HTML Publishing Instructions</a>
-          {% if creds.url %}
-            <a class="btn btn-grad-positive mx-2" href="{{ creds.url }}" target="_blank">View My CS1 Site</a>
-          {% endif %}
+        {% endif %}
+        {% if creds.url %}
+          <a class="btn btn-grad-positive mx-2" href="{{ creds.url }}" target="_blank">View My CS1 Site</a>
         {% endif %}
 
         {% for project in shark_projects %}
-          <a class="btn btn-grad-positive mx-2" href="{{ project.url }}" target="_blank">View Shark Tank {{ project.label }}</a>
+          {% if project.url %}
+            <a class="btn btn-grad-positive mx-2" href="{{ project.url }}" target="_blank">View Shark Tank Site ({{ project.label }})</a>
+          {% endif %}
         {% endfor %}
 
         {% if cs1 %}

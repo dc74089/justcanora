@@ -325,6 +325,10 @@ class WebserverCredential(models.Model):
     def remote_path(self):
         return f"/home/{self.username}/web/{self.subdomain}/public_html" if self.username else None
 
+    @property
+    def has_login(self):
+        return bool(self.username and self.password)
+
     @classmethod
     def gen_password(cls):
         return gen_web_password()
@@ -362,6 +366,11 @@ class SharkProject(models.Model):
     @property
     def remote_path(self):
         return f"/home/{self.username}/web/{self.domain}/public_html" if self.username and self.domain else None
+
+    @property
+    def has_login(self):
+        """Whether there's enough here for a student to fill in sftp.json."""
+        return bool(self.username and self.password and self.domain)
 
     @classmethod
     def gen_password(cls):
