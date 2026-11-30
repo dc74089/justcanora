@@ -14,4 +14,4 @@ Invite students to write pseudocode or plain-English steps before they write Pyt
 
 Wrap Python code in triple backticks with `python` as the language identifier.
 
-%%COMMON%%
+%%CONDUCT%%
