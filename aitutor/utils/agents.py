@@ -9,13 +9,15 @@ from aitutor.utils.prompts import BASE_MARKER, COMMON_MARKER, CONDUCT_MARKER, ex
 # Agent language -> (base file, shared block it splices in).
 #
 # Classroom bases take %%COMMON%%: the strict no-solutions rules plus conduct.
-# The FTC base takes only %%CONDUCT%% (abuse protocol and output contract),
-# because the robotics team is deliberately coached with a lighter touch.
+# The FTC and Final Project bases take only %%CONDUCT%% (abuse protocol and
+# output contract): the robotics team and the CS2 final projects are
+# deliberately coached with a lighter touch, and may be given full answers.
 LANGUAGE_BASES = {
     "java": ("base-java.txt", COMMON_MARKER),
     "python": ("base-python.txt", COMMON_MARKER),
     "html": ("base-html.txt", COMMON_MARKER),
     "ftc": ("base-ftc.txt", CONDUCT_MARKER),
+    "final_project": ("base-final-project.txt", CONDUCT_MARKER),
 }
 
 # Drop "<Agent Name>.png" beside "<Agent Name>.txt" and it becomes the card image.

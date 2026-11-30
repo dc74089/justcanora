@@ -11,6 +11,12 @@ from aitutor.utils.grades import post_assessment_grade
 
 logger = logging.getLogger(__name__)
 
+# Classroom tutors are held to a few lines of code, so 2048 is plenty. The
+# Final Project helper may hand over a whole script with an explanation, and a
+# reply cut off at the cap fails to parse — the student would just see an error.
+CHAT_MAX_TOKENS = 2048
+CHAT_MAX_TOKENS_BY_LANGUAGE = {"final_project": 8192}
+
 
 class TransientAgentError(Exception):
     """The model call failed in a way that is nobody's fault and is safe to retry
@@ -148,7 +154,7 @@ def send_message(conversation_id, message, student=None):
     try:
         response = client.messages.parse(
             model=settings.CLAUDE_MODEL_FOR_CHAT,
-            max_tokens=2048,
+            max_tokens=CHAT_MAX_TOKENS_BY_LANGUAGE.get(conversation.agent.language, CHAT_MAX_TOKENS),
             thinking={"type": "disabled"},
             system=system,
             messages=messages,

@@ -40,7 +40,7 @@ AGENT_EXTRAS = [
 ]
 
 # The course an agent teaches is the best guess for unlabelled student code.
-LANGUAGE_LEXERS = {"python": "python", "java": "java", "html": "html", "ftc": "java"}
+LANGUAGE_LEXERS = {"python": "python", "java": "java", "html": "html", "ftc": "java", "final_project": "python"}
 
 FENCE = re.compile(
     r"^[ \t]*```[ \t]*([\w+#.-]*)[ \t]*\n(.*?)^[ \t]*```[ \t]*$",

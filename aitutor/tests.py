@@ -34,16 +34,21 @@ from aitutor.utils.claude import AgentResponse, AssessmentAgentResponse, Transie
 from aitutor.utils.context import context_processor
 from aitutor.utils.agents import (AgentImageError, build_language_bases, find_photo,
                                   sync_photo, verify_image)
-from aitutor.utils.enrollment import COURSE_TYPE_TO_FLAG, tutor_languages
+from aitutor.utils.enrollment import FLAG_LABELS, TUTOR_SWITCHES, tutor_languages
 from aitutor.utils.prompts import (BASE_MARKER, COMMON_MARKER, CONDUCT_MARKER, DESCRIPTION_START,
                                    PROMPT_MARKER, PromptTemplateError,
                                    extract_description, splice)
 
 
 def enable_tutor(*course_types):
-    """Set the per-course tutor flags, switching every other one off."""
-    for ctype, flag_id in COURSE_TYPE_TO_FLAG.items():
-        FeatureFlag.objects.update_or_create(id=flag_id, defaults={"enabled": ctype in course_types})
+    """Switch on every tutor for these courses, and every other one off."""
+    enable_flags(*(flag for flag, ctype, _, _ in TUTOR_SWITCHES if ctype in course_types))
+
+
+def enable_flags(*flag_ids):
+    """Switch on exactly these tutor flags, and every other one off."""
+    for flag_id in FLAG_LABELS:
+        FeatureFlag.objects.update_or_create(id=flag_id, defaults={"enabled": flag_id in flag_ids})
 
 
 def make_student(student_id=1, fname="Ada", course_types=("CS2",), enable_flags=True):
@@ -526,7 +531,7 @@ class PromptAssemblyTests(TestCase):
 
     def test_every_language_base_carries_the_shared_rules(self):
         bases = build_language_bases(self.dir)
-        self.assertEqual(set(bases), self.CLASSROOM | {"ftc"})
+        self.assertEqual(set(bases), self.CLASSROOM | {"ftc", "final_project"})
         for language, base in bases.items():
             with self.subTest(language=language):
                 self.assertIn("Abuse Protocol", base)
@@ -545,6 +550,18 @@ class PromptAssemblyTests(TestCase):
         self.assertNotIn("never provide full solutions", ftc.lower())
         self.assertNotIn("Holding the Line", ftc)
         self.assertIn("end_convo_for_abuse", ftc)
+
+    def test_final_project_base_gives_full_answers_but_keeps_conduct_rules(self):
+        base = build_language_bases(self.dir)["final_project"]
+        for detail in ("ESP32-C5", "ID-20LA", "Qwiic Keypad", "NeoPixel", "MicroPython",
+                       "Django", "service account", "Raspberry Pi"):
+            self.assertIn(detail, base)
+        self.assertIn("Give full answers", base)
+        self.assertNotIn("never provide full solutions", base.lower())
+        self.assertNotIn("Holding the Line", base)
+        self.assertIn("end_convo_for_abuse", base)
+        # Full answers must not leak into regular CS2 classwork.
+        self.assertIn("only for the final project", base)
 
     def test_every_persona_file_assembles(self):
         bases = build_language_bases(self.dir)
@@ -938,10 +955,10 @@ class PerCourseFlagTests(TestCase):
 
     def test_languages_follow_the_flags(self):
         student = make_student(course_types=("CS2", "APCSA", "CS1"))
-        self.assertEqual(tutor_languages(student), ["java", "python", "html"])
+        self.assertEqual(tutor_languages(student), ["java", "python", "final_project", "html"])
 
         enable_tutor("CS2")
-        self.assertEqual(tutor_languages(student), ["python"])
+        self.assertEqual(tutor_languages(student), ["python", "final_project"])
 
         enable_tutor("APCSA", "CS1")
         self.assertEqual(tutor_languages(student), ["java", "html"])
@@ -953,7 +970,22 @@ class PerCourseFlagTests(TestCase):
         student = make_student(course_types=("CS2",))
         enable_tutor("CS2", "APCSA", "CS1")  # everything on
         # Enrolled in CS2 only, so Java/HTML stay out of reach.
+        self.assertEqual(tutor_languages(student), ["python", "final_project"])
+
+    def test_cs2_final_project_has_its_own_switch(self):
+        student = make_student(course_types=("CS2",))
+
+        enable_flags("tutor_available_cs2")
         self.assertEqual(tutor_languages(student), ["python"])
+
+        enable_flags("tutor_available_final_project")
+        self.assertEqual(tutor_languages(student), ["final_project"])
+        self.assertTrue(context_processor(self.request_for(student))["tutor_available"])
+
+    def test_final_project_is_cs2_only(self):
+        student = make_student(course_types=("APCSA", "CS1", "team"))
+        enable_flags("tutor_available_final_project")
+        self.assertEqual(tutor_languages(student), [])
 
     def test_nav_link_follows_the_flags(self):
         student = make_student(course_types=("CS2",))
@@ -993,6 +1025,32 @@ class FlagEnforcementTests(TestCase):
         self.assertEqual(agents, [ftc_agent])
         self.assertEqual(self.client.post(reverse("chat_new"), {"agent_id": ftc_agent.id}).status_code, 200)
         self.assertEqual(self.client.post(reverse("chat_new"), {"agent_id": self.python_agent.id}).status_code, 404)
+
+    def test_final_project_switch_gates_picker_and_new_conversations(self):
+        final_agent = make_agent(name="Toot", language="final_project")
+
+        enable_flags("tutor_available_cs2", "tutor_available_final_project")
+        agents = list(self.client.get(reverse("chat_home")).context["agents"])
+        self.assertEqual(agents, [final_agent, self.python_agent])  # ordered by name, then language
+
+        enable_flags("tutor_available_cs2")
+        agents = list(self.client.get(reverse("chat_home")).context["agents"])
+        self.assertEqual(agents, [self.python_agent])
+        self.assertEqual(self.client.post(reverse("chat_new"), {"agent_id": final_agent.id}).status_code, 404)
+        self.assertEqual(self.client.post(reverse("chat_new"), {"agent_id": self.python_agent.id}).status_code, 200)
+
+    @patch("aitutor.utils.claude.get_client")
+    def test_final_project_replies_get_room_for_full_answers(self, get_client):
+        client = fake_client(parsed=chat_reply())
+        get_client.return_value = client
+        final_agent = make_agent(name="Toot", language="final_project")
+
+        for agent, expected in ((self.python_agent, 2048), (final_agent, 8192)):
+            with self.subTest(language=agent.language):
+                conv = Conversation.objects.create(student=self.student, agent=agent)
+                resp = self.client.post(reverse("chat_send"), {"conv_id": str(conv.id), "message": "hi"})
+                self.assertEqual(resp.status_code, 200)
+                self.assertEqual(client.messages.parse.call_args.kwargs["max_tokens"], expected)
 
     def test_picker_only_offers_enabled_languages(self):
         enable_tutor("CS2")
