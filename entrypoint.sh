@@ -9,4 +9,4 @@ printenv >> /etc/environment
 python3 /app/code/manage.py crontab add
 cron
 
-exec gunicorn -b unix:/app/bind/gunicorn.sock -w ${WORKERS} ${WSGI_NAME}.wsgi:application;
+exec gunicorn -b unix:/app/bind/gunicorn.sock -w ${WORKERS} --timeout 120 ${WSGI_NAME}.wsgi:application;
